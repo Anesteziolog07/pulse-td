@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Пульс TD — Защита сердца",
+  "short_name": "Пульс TD",
+  "description": "Собери отряд врачей, клеток и роботов и защити сердце от волн микробов.",
+  "lang": "ru",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#061932",
+  "background_color": "#061932",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
