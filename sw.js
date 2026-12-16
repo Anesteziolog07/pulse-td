@@ -1,6 +1,6 @@
 'use strict';
 // Весь код игры и графика находятся в одном HTML. Проверяем его до смены версии.
-const release='1.0.0+b82d2809';
+const release='2.0.0+6dafa949';
 const root=new URL('./',self.registration.scope).href;
 const namespace='pulse-td-shell:'+new URL(root).pathname+':';
 const cacheName=namespace+release;
