@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#06162d">
   <title>Пульс TD</title>
-  <meta name="pulse-release" content="3.4.2+eac10247">
+  <meta name="pulse-release" content="3.5.0+fe56fcab">
  <meta name="mobile-web-app-capable" content="yes">
  <meta name="apple-mobile-web-app-capable" content="yes">
  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -756,7 +756,8 @@ const Landscape=(()=>{
   const unit=(type,rank=1)=>({type,rank,paid:guards[type].cost*3**(rank-1),cool:0,aim:-1,tilt:0,kick:0,born:0,charge:0,wind:0,burst:0,flash:0});
   const price=u=>Number.isSafeInteger(u.paid)&&u.paid>0?u.paid:guards[u.type].legacyCost*3**(u.rank-1);
   class Battle {
-    constructor(emit=()=>{},endless=false){
+    constructor(emit=()=>{},endless=false,arenaIndex=0){
+      this.arenaIndex=arenaIndex;
       this.endless=endless;this.stream=endless?survival(0):null;this.zones=[];this.haste=0;
       this.emit=emit;this.phase='prepare';this.wave=0;this.coins=6;this.health=FULL;
       this.slots=this.map.tiles.map(()=>null);this.bench=Array(8).fill(null);this.extra=0;
@@ -765,7 +766,8 @@ const Landscape=(()=>{
       this.enemies=[];this.shots=[];this.perks=[];this.serial=0;this.kills=0;this.elapsed=0;this.clock=0;
       this.next=0;this.charges=1;this.pulseWait=0;this.completed=0;this.lost=0;this.refresh();
     }
-    get map(){return chapters.level(this.wave)}
+    get map(){return chapters.stages[this.arenaIndex]}
+    get nextMap(){return chapters.stages[(this.arenaIndex+1)%chapters.stages.length]}
     get level(){return this.endless?this.stream:waves[this.wave];}
     get ready(){return this.phase==='prepare';}
     get live(){return this.phase==='battle';}
@@ -1111,12 +1113,7 @@ const Landscape=(()=>{
       if(!this.endless&&this.completed>=waves.length){this.phase='won';this.emit('won',{});return;}
       const base=this.level.reward,bonus=+!this.lost,reward=base+bonus;
       this.result={wave:this.completed,base,bonus,reward,lost:this.lost,kills:this.kills-this.killsBefore,combo:this.longest};
-      const previous=this.map;
       this.coins+=reward;this.wave++;
-      if(this.map!==previous){
-        this.slots=chapters.move(this.slots,previous,this.map);
-        this.result.arrival=true;
-      }
       if(this.endless)this.stream=survival(this.wave);this.clock=0;this.next=0;this.pulseWait=0;
       this.charges=1;
       this.changed=false;this.upcoming=null;
@@ -2701,8 +2698,8 @@ function linkMap(){
       update();open(name==='clear'?'recap':'result');
     }
   }
-  function reset(endless=false){
-    snd.stop();cancelDrag();clear();close();b=new Battle(event,endless);speed=1;shopOpen=true;best=0;
+  function reset(endless=false,arenaIndex=0){
+    snd.stop();cancelDrag();clear();close();b=new Battle(event,endless,arenaIndex);speed=1;shopOpen=true;best=0;
     try{best=Number(localStorage.getItem(bestKey()))||0;}catch{}
     $('speed').classList.remove('fast');$('speed').textContent='×1';$('toast').hidden=true;
     arena.fx.length=0;arena.hit=0;arena.hover=-1;bank=0;lastBeat=0;progressKey=-1;update(true);
@@ -2903,7 +2900,7 @@ function linkMap(){
     let html='<div class="tabs">'+Object.entries(keys).map(([k,v])=>action(k,v,bookTab===k?'active':'')).join('')+'</div>';
     if(bookTab==='guide')return html+'<div class="details">'+
       '<h2>Собери первую пару</h2><p>На старте у тебя 6 ДНК и два места на поле. Коснись карт в наборе. Нанятые герои уйдут в нижний ряд. Выбери героя внизу, затем коснись подсвеченной плиты. Можно и перетащить его на плиту. Резерв в бою не участвует.</p>'+
-      '<h2>Смена арен</h2><p>Коснись названия арены над полем, чтобы посмотреть все пять маршрутов. Просмотр ставит бой на паузу. При переходе на новую арену герои занимают прежние клетки или ближайшие свободные плиты. До начала волны их можно переставить.</p>'+
+      '<h2>Одна арена на всю партию</h2><p>Маршрут и позиции бойцов сохраняются между волнами. С каждой новой партией арены сменяют друг друга по кругу. Коснись названия над полем, чтобы поставить игру на паузу и посмотреть все пять маршрутов.</p>'+
       '<h2>Сила карт</h2><p>Цвет рамки показывает класс карты. Легендарные карты появляются с 4-й волны. После первого босса оставь хотя бы одно место в наборе и 4 ДНК для анестезиолога. У него самый высокий базовый урон.</p><div class="cardKey">'+
       grades.slice(1).map((v,j)=>'<div class="grade'+(j+1)+'">'+badgeClass({grade:j+1})+coin(j+1)+'</div>').join('')+'</div>'+
       '<p>Чем выше класс, тем больше усиление базовой атаки. Легендарные защитники применяют приём на один удар раньше. У трёх одинаковых бойцов одного ранга звёзды объединяются. Цена продажи равна сумме, которую ты потратил на них.</p>'+
@@ -2937,24 +2934,15 @@ function linkMap(){
     const max=sorted[0]?.[1]||1;
     return '<div class="leaders">'+(sorted.length?sorted.map(([t,d])=>'<div class="leader" style="--col:'+guards[t].color+';--pct:'+100*d/max+'%">'+pic(t)+'<span>'+guards[t].name+'<i></i></span><strong>'+d+'</strong></div>').join(''):'<p>Здесь появится урон защитников за волну.</p>')+'</div>';
   }
-  const stageRange=m=>{
-    const start=b.endless?12*Math.floor(b.wave/12):0;
-    return 'Волны '+(m.first+start)+'–'+(m.last+start);
-  };
-  function arrival(m){
-    return '<div class="arrival"><img src="'+ASSETS['thumb'+m.ix]+'" alt=""><div><small>'+stageRange(m)+'</small><strong>'+m.name+'</strong>Отряд переходит вместе с тобой. Проверь позиции перед боем.</div></div>';
+  function arenaLabel(m){
+    if(m===b.map)return 'Текущая партия';
+    if(m===b.nextMap)return 'Следующая партия';
+    const n=P.chapters.stages.length;
+    return 'Через '+((m.index-b.arenaIndex+n)%n)+' партии';
   }
   function nextSetup(){
-    const moved=b.wave>0&&b.wave%12+1===b.map.first;
-    close();showShop(!moved);
-    if(!moved)return;
-    if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
-      $('field').animate([{opacity:.42},{opacity:1}],{duration:420});
-      b.slots.forEach((u,i)=>{
-        if(u){u.born=1;arena.effect('ring',pads[i],guards[u.type].color,.75,{size:77});}
-      });
-    }
-    notify(b.wave===4&&b.offers.includes(12)?'В наборе анестезиолог · 4 ДНК':b.map.name+' · Можно переставить отряд',2400);
+    close();showShop(true);
+    if(b.wave===4&&b.offers.includes(12))notify('В наборе анестезиолог · 4 ДНК',2400);
   }
   // Это отдельный просмотр маршрута. Текущий бой и его часы остановлены.
   function tour(){
@@ -2987,9 +2975,9 @@ function linkMap(){
       '</strong></div><div>Время боя<strong>'+timeStr(b.elapsed)+'</strong></div><div>Рекорд по волнам<strong>'+best+(b.endless?'':' / 12')+'</strong></div></div>';
     if(name==='tour'){
       const m=P.chapters.stages[tourIndex];
-      head=m.name+' <small>'+stageRange(m)+'</small>';
+      head=m.name+' <small>'+arenaLabel(m)+'</small>';
       body='<div class="trip"><canvas id="mapFilm" width="'+P.W+'" height="'+P.H+'" aria-label="Маршрут микробов"></canvas><div class="tripList">'+
-        P.chapters.stages.map((v,j)=>'<button data-land="'+j+'" aria-pressed="'+(tourIndex===j)+'" aria-label="'+v.name+', '+stageRange(v)+'">'+
+        P.chapters.stages.map((v,j)=>'<button data-land="'+j+'" aria-pressed="'+(tourIndex===j)+'" aria-label="'+v.name+', '+arenaLabel(v)+'">'+
           '<img src="'+ASSETS['thumb'+v.ix]+'" alt=""><span>'+v.name+'</span></button>').join('')+'</div></div>';
     }else if(name==='diagnostic'){head='Отчёт об ошибке';compact=true;body=client.diagnostic();}
     else if(name==='expand'){
@@ -3002,8 +2990,8 @@ function linkMap(){
       const r=b.result;
       compact=true;head='Волна '+r.wave+' отражена';
       body='<div class="result"><div>Побеждено<strong>'+r.kills+'</strong></div><div>Урон сердцу<strong>'+r.lost+'</strong></div><div>Лучшая серия<strong>×'+r.combo+'</strong></div><div>Награда '+coin('+'+r.reward)+'</div></div>'+
-       (r.arrival?arrival(b.map):'<div class="summary">'+(r.bonus?'Без потерь · +1 ДНК в награде':'У сердца осталось '+b.health+' из '+P.FULL)+' · Лучшие по урону</div>'+ranking(2))+
-       '<div class="actions">'+action('continue',b.phase==='evolve'?'Выбрать усиление':r.arrival?'На новую арену':'К набору · Волна '+(b.wave+1),'primary')+'</div>';
+       '<div class="summary">'+(r.bonus?'Без потерь · +1 ДНК в награде':'У сердца осталось '+b.health+' из '+P.FULL)+' · Лучшие по урону</div>'+ranking(2)+
+       '<div class="actions">'+action('continue',b.phase==='evolve'?'Выбрать усиление':'К набору · Волна '+(b.wave+1),'primary')+'</div>';
     }else if(name==='pause'){
       session.save();
       compact=true;head='Пауза';
@@ -3012,10 +3000,10 @@ function linkMap(){
         action('close','Продолжить','primary')+action('book','Справочник')+action('mode','Сменить режим')+action('restart','Начать заново')+action('diagnostic',icon('info')+'Версия и отчёт')+'</div>'+client.details();
     }else if(name==='mode'){
       compact=true;head='Режим игры';
-      body='<p>Текущий режим — '+(b.endless?'на рекорд':'кампания')+'.</p><p>Кампания длится 12 волн. В игре на рекорд с каждой волной врагов становится больше, а их здоровье растёт. Смена режима начнёт новую партию.</p>'+
+      body='<p>Текущий режим — '+(b.endless?'на рекорд':'кампания')+'.</p><p>Кампания длится 12 волн. В игре на рекорд с каждой волной врагов становится больше, а их здоровье растёт. При смене режима начнётся новая партия на арене «'+b.nextMap.name+'».</p>'+
         '<div class="actions">'+action('switch',b.endless?'Перейти в кампанию':'Играть на рекорд','primary')+action('close','Вернуться')+'</div>';
     }else if(name==='restart'){
-      compact=true;head='Начать заново?';body='<p>Текущая партия завершится.</p><div class="actions">'+action('reset','Новая партия','primary')+action('pause','Назад')+'</div>';
+      compact=true;head='Начать заново?';body='<p>Текущая партия завершится. Следующая арена — «'+b.nextMap.name+'».</p><div class="actions">'+action('reset','Новая партия','primary')+action('pause','Назад')+'</div>';
     }else if(name==='next'){
       head=b.level.name;body='<p class="status">Волна '+(b.wave+1)+(b.endless?' · ':' из 12 · ')+b.level.queue.length+' врагов'+(b.endless||b.wave<11?' · Награда '+b.level.reward+' ДНК':'')+'</p>'+
         rows(true,true)+'<div class="actions">'+action('close','К расстановке')+'</div>';
@@ -3028,7 +3016,7 @@ function linkMap(){
       compact=true;const win=b.phase==='won';head=win?'Сердце защищено!':'Защита прорвана';
       body='<div class="item trophy '+(win?'star':'life')+'"></div>'+stats+
         (win?'':'<p>Попробуй другую расстановку. Чтобы замедлить группу, поставь базофила у поворота дорожки.</p>')+
-        '<div class="actions">'+action('reset','Сыграть ещё','primary')+'</div>';
+        '<div class="actions">'+action('reset','Сыграть ещё · '+b.nextMap.name,'primary')+'</div>';
     }
     panel.className=name==='tour'?'tour':name==='book'&&bookTab==='links'?'bonds':compact?'compact':'';
     panel.innerHTML=(must?'':'<button class="close control" aria-label="Закрыть" data-do="close">'+icon('close')+'</button>')+
@@ -3070,8 +3058,7 @@ function linkMap(){
       model=(model+(op==='prev'?guards.length-1:op==='forward'?1:0))%guards.length;open('book');return;
     }
     if(op==='close'){close();snd.play('cancel');}
-    else if(op==='reset')reset(b.endless);
-    else if(op==='switch')reset(!b.endless);
+    else if(op==='reset'||op==='switch')reset(op==='switch'?!b.endless:b.endless,b.nextMap.index);
     else if(op==='audio'){sound();open(mode);}
     else if(['book','restart','pause','mode'].includes(op)){bookTab='guide';open(op);}
     else{bookTab=op;open('book');}
@@ -3188,10 +3175,14 @@ const session=(()=>{
           !Number.isFinite(s.coins)||s.coins<0||!Number.isFinite(s.elapsed)||
           s.bench.length!==8||s.offers.length!==4||!s.offers.every(t=>t==null||guards[t])||
           (s.changed&&(!Array.isArray(s.upcoming)||s.upcoming.length!==4||!s.upcoming.every(t=>Number.isInteger(t)&&guards[t])))||
-          !s.bench.every(u=>!u||(guards[u.type]&&u.rank>=1&&u.rank<=5))||s.slots.length!==P.chapters.level(s.wave).tiles.length||!s.slots.every(u=>!u||(guards[u.type]&&Number.isInteger(u.rank)&&u.rank>=1&&u.rank<=5))||
+          !s.bench.every(u=>!u||(guards[u.type]&&u.rank>=1&&u.rank<=5))||!s.slots.every(u=>!u||(guards[u.type]&&Number.isInteger(u.rank)&&u.rank>=1&&u.rank<=5))||
           !s.perks.every(k=>perks[k])||!s.enemies.every(e=>foes[e.type]&&Number.isFinite(e.s)&&Number.isFinite(e.hp))||
           !Array.isArray(s.zones)||!Array.isArray(s.shots)||(s.phase==='evolve'&&!s.options.every(k=>perks[k])))throw new Error('Формат сохранения');
-        const game=new Battle(event,s.endless);
+        // В старой партии номер волны определял карту. Восстанавливаем её один раз.
+        const index=s.arenaIndex===undefined?P.chapters.level(s.wave).index:s.arenaIndex;
+        if(!Number.isInteger(index)||!P.chapters.stages[index]||s.slots.length!==P.chapters.stages[index].tiles.length)throw new Error('Арена сохранения');
+        const game=new Battle(event,s.endless,index);
+        if(s.result)delete s.result.arrival;
         for(const name of [...Object.keys(game),'options']){
           if(!['emit','stream','links','counts'].includes(name)&&Object.hasOwn(s,name))game[name]=s[name];
         }
