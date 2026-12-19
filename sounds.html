@@ -44,7 +44,7 @@
        channel.port1.close();
        if(worker!==sw.controller||leaving)return;
        const [major,minor]=String(data?.release).split('.').map(Number);
-       if(data?.ready&&(major>4||major===4&&minor>=13)){
+       if(data?.ready&&(major>4||major===4&&minor>=16)){
          leaving=true;openDesk();
        }else update();
      };
