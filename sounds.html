@@ -19,6 +19,8 @@
  const dest=new URL('./?sounds=1',location.href);
  const cue=new URL(location.href).searchParams.get('cue');
  if(cue&&/^[a-zA-Z0-9]{1,32}$/.test(cue))dest.searchParams.set('cue',cue);
+ const section=new URL(location.href).searchParams.get('section');
+ if(section&&/^(menu|team|heroes|foes|battle)$/.test(section))dest.searchParams.set('section',section);
  const sw=navigator.serviceWorker;
  const openDesk=()=>location.replace(dest.href);
  if(!sw?.controller)openDesk();
@@ -34,7 +36,7 @@
        channel.port1.close();
        if(worker!==sw.controller||!data?.ready)return;
        const [major,minor]=data.release.split('.').map(Number);
-       if(major>4||major===4&&minor>=12)openDesk();
+       if(major>4||major===4&&minor>=13)openDesk();
      };
      worker.postMessage('pulse-status',[channel.port2]);
    }
