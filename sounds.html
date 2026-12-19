@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Выбор звуков · Пульс TD</title>
+<style>
+ body{margin:0;display:grid;place-items:center;min-height:100dvh;background:radial-gradient(ellipse at 60% -20%,#1d5770,#041329 85%);color:#eafaff;text-align:center;font:17px/1.5 system-ui}
+ main{padding:1.25rem}
+ strong{color:#65f9df;font-size:1.45rem}
+ a{display:inline-block;padding:.65rem 1rem;margin:.5rem;background:#153b5c;border-radius:.7rem;color:white}
+ a:first-child{background:#ffcb54;color:#332009;font-weight:bold}
+</style>
+<main><strong>Пульс TD</strong><p role="status">Загружаем звуки…</p>
+<div hidden><a href="">Повторить</a><a href="./">В игру</a></div>
+<noscript>Для запуска игры включи JavaScript.</noscript></main>
+<script>
+ // В 4.11 офлайн-копия главной страницы игнорирует все параметры ссылки.
+ // Дожидаемся готовности обновления в этой вкладке. Другие вкладки не перезапускаем.
+ const dest=new URL('./?sounds=1',location.href);
+ const cue=new URL(location.href).searchParams.get('cue');
+ if(cue&&/^[a-zA-Z0-9]{1,32}$/.test(cue))dest.searchParams.set('cue',cue);
+ const sw=navigator.serviceWorker;
+ const openDesk=()=>location.replace(dest.href);
+ if(!sw?.controller)openDesk();
+ else{
+   function help(){
+     document.querySelector('p').textContent='Пока не удалось обновить игру. Проверь подключение и повтори попытку.';
+     document.querySelector('div').hidden=false;
+   }
+   function check(){
+     if(!sw.controller)return;
+     const channel=new MessageChannel(),worker=sw.controller;
+     channel.port1.onmessage=({data})=>{
+       channel.port1.close();
+       if(worker!==sw.controller||!data?.ready)return;
+       const [major,minor]=data.release.split('.').map(Number);
+       if(major>4||major===4&&minor>=12)openDesk();
+     };
+     worker.postMessage('pulse-status',[channel.port2]);
+   }
+   sw.addEventListener('controllerchange',check);
+   check();
+   sw.getRegistration('./').then(r=>r?.update()).catch(()=>{});
+   setTimeout(help,30000);
+ }
+</script>
+</html>
