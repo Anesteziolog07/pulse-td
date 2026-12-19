@@ -29,20 +29,30 @@
      document.querySelector('p').textContent='Пока не удалось обновить игру. Проверь подключение и повтори попытку.';
      document.querySelector('div').hidden=false;
    }
+   // В WebKit незавершённый update при переходе может дать ошибку загрузки sw.js.
+   // Если офлайн-копия уже поддерживает наборы, сразу открываем её.
+   let requested=false,leaving=false;
+   function update(){
+     if(leaving||requested)return;
+     requested=true;
+     sw.getRegistration('./').then(r=>r?.update()).catch(()=>{});
+   }
    function check(){
-     if(!sw.controller)return;
+     if(!sw.controller||leaving)return;
      const channel=new MessageChannel(),worker=sw.controller;
      channel.port1.onmessage=({data})=>{
        channel.port1.close();
-       if(worker!==sw.controller||!data?.ready)return;
-       const [major,minor]=data.release.split('.').map(Number);
-       if(major>4||major===4&&minor>=13)openDesk();
+       if(worker!==sw.controller||leaving)return;
+       const [major,minor]=String(data?.release).split('.').map(Number);
+       if(data?.ready&&(major>4||major===4&&minor>=13)){
+         leaving=true;openDesk();
+       }else update();
      };
      worker.postMessage('pulse-status',[channel.port2]);
    }
    sw.addEventListener('controllerchange',check);
    check();
-   sw.getRegistration('./').then(r=>r?.update()).catch(()=>{});
+   setTimeout(update,2500);
    setTimeout(help,30000);
  }
 </script>
