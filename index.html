@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#06162d">
   <title>Пульс TD</title>
-  <meta name="pulse-release" content="4.23.8+43810c64">
+  <meta name="pulse-release" content="4.23.9+15e5ea70">
  <meta name="mobile-web-app-capable" content="yes">
  <meta name="apple-mobile-web-app-capable" content="yes">
  <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -2830,7 +2830,8 @@ const Landscape=(()=>{
     return {size,axis,heavy,boss,tint,drops,seed,subject:v.id};
   }
   function residue(c,p,f){
-    const {size:z,age,drops,seed}=f,rest=f.life-age;
+    const age=f.age-(f.puff||0);
+    const {size:z,drops,seed}=f,rest=f.life-f.age;
     const fade=sat01(rest/.86),s=fade*fade*(3-2*fade);
     const t=sat01((age-.045)/.23),swell=(1-(1-t)**3+.14*sin(t*Math.PI))*(.71+.29*s);
     if(!swell)return;
@@ -2848,8 +2849,9 @@ const Landscape=(()=>{
     c.restore();
   }
   function rupture(c,p,f){
-    if(f.age>.47||!f.drops.length||reduced.matches)return;
-    const {size:z,age,drops,axis}=f,{bead}=gel(f.col);
+    const age=f.age-(f.puff||0);
+    if(age<0||age>.47||!f.drops.length||reduced.matches)return;
+    const {size:z,drops,axis}=f,{bead}=gel(f.col);
     c.save();c.translate(p.x,p.y+z*.22);
     const flash=sat01(1-age/.145);
     if(flash>0){
@@ -2964,7 +2966,7 @@ const Landscape=(()=>{
   // Импульс на земле, затем разлетающиеся языки света и быстрые искры.
   function blast(c,p,f,u,ground){
     const m=f.radius||f.size||1850,r=m*(1-(1-u)**3);
-    const tint=f.kind==='duplex'?'#ff7b32':f.col;
+    const tint=f.kind==='duplex'&&!f.cold?'#ff7b32':f.col;
     const fade=1-u;
     c.save();c.translate(p.x,p.y);
     if(ground){
@@ -3049,15 +3051,20 @@ const Landscape=(()=>{
     c.beginPath();c.moveTo(-14,0);c.lineTo(-7,0);c.lineTo(-3,-6);c.lineTo(1,8);c.lineTo(5,-2);c.lineTo(8,0);c.lineTo(14,0);
     c.strokeStyle='#fff8e6';c.lineWidth=2.2;c.stroke();c.restore();
   }
+  function heartPath(from,to,phase,redirect,s){
+    const start=redirect?.start??release;
+    const k=sat01((phase-start)/(1-start));
+    if(redirect)from=redirect;
+    const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy),h=Math.min(23*s,len*.105);
+    const v=k*(1.22-.22*k),lift=4*h*v*(1-v);
+    return {k,v,x:from.x+v*dx,y:from.y+v*dy-lift,lift,len,h,dx,dy};
+  }
   function heartbeat(c,from,to,phase,power=false,scale=1,motion){
     const air=phase<1,age=sat01(phase-1),redirect=motion?.redirect;
     if(air&&phase<release)return;
-    const start=redirect?.start??release;
-    const k=air?sat01((phase-start)/(1-start)):1;
+    const s=scale*(power?1.19:1);
+    const {k,v,x,y,len,h,dx,dy}=heartPath(from,to,phase,redirect,s);
     if(redirect)from=redirect;
-    const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
-    const s=scale*(power?1.19:1),h=Math.min(23*s,len*.105);
-    const v=k*(1.22-.22*k),x=from.x+v*dx,y=from.y+v*dy-4*h*v*(1-v);
     c.save();c.lineCap=c.lineJoin='round';
     if(air){
       const size=s*(redirect?.78:.39+.40*sat01(k*4)+.125*sin(k*Math.PI));
@@ -3140,6 +3147,67 @@ const Landscape=(()=>{
     const white='#fffde7',ink='#14304c',pi=Math.PI;
     const clamp=n=>Math.max(0,Math.min(1,n)),ease=n=>1-(1-clamp(n))**3;
     const colors=guards.map(g=>g.color);
+    let onRedoubt=false;
+    function redoubt(enabled){onRedoubt=!!enabled}
+    // Координаты в кадрах 216×216. Щипцы остаются во второй руке,
+    // точка броска зуба при этом по-прежнему следует раскрытой ладони.
+    const jawTips=[[74,46],[82,83],[76,77],[63,48],[74,47],[58,64],[85,65],[71,46]];
+    function forceps(c,u,t,size,pose,right){
+      if(!onRedoubt||reduced.matches||u.born>0||(!u.wind&&!u.kick))return;
+      const snap=u.wind?clamp((u.wind-.58)/.42):1+clamp((1-u.kick)/.25);
+      if(!snap||snap>=2)return;
+      const [x,y]=jawTips[pose+(right?4:0)],gap=6*(1-ease((snap-.62)/.38));
+      c.save();c.scale(size/216,size/216);c.translate(x-108,y-216);
+      c.globalAlpha*=Math.min(1,snap*3,2-snap);c.lineCap='round';
+      for(const side of [-1,1]){
+        c.beginPath();c.moveTo(0,14);c.quadraticCurveTo(side*10,8,side*gap,0);
+        edge(c,'#253f59',5);edge(c,'#d7f6ff',2.6);
+      }
+      const flash=Math.max(0,1-Math.abs(1-snap)*2);
+      if(flash){glow(c,0,0,49*flash,'#67deff');shine(c,0,0,16*flash,white)}
+      c.restore();
+    }
+    // Проекция окна ротора и наклон механизма в четырёх позах.
+    const bores=[[94,98,22,25,.03],[101,121,19,24,-.69],[111,119,19,23,-.65],[96,105,22,25,0]];
+    function rotor(c,u,t,size,pose){
+      if(!onRedoubt||u.born>0||(!u.wind&&!u.kick))return;
+      const [x,y,rx,ry,angle]=bores[pose],w=u.wind,k=u.kick;
+      const energy=w||k,phase=reduced.matches?0:w?7*w*w:7+9*(1-k*k);
+      c.save();c.scale(size/216,size/216);c.translate(x-108,y-216);c.rotate(angle);
+      c.scale(rx/22,ry/22);c.globalAlpha*=clamp(energy*2.7);
+      glow(c,0,0,50+34*energy,'#7130e9');
+      c.rotate(phase);
+      for(let j=0;j<3;j++){
+        c.rotate(TAU/3);
+        c.beginPath();c.arc(0,0,21,-1.34,.2);c.arc(0,0,14,-.12,-.54,true);
+        c.closePath();fill(c,j?'#8aafff':'#a2ffff',null);
+        dot(c,18,-2,2.7,white);
+      }
+      glow(c,0,0,12+24*energy,'#78f4ff');dot(c,0,0,2+4*energy,white);
+      c.restore();
+    }
+    // Три полупрозрачных среза проходят через цель снизу вверх.
+    function slices(c,targets,u,power){
+      const n=Math.min(7,targets.length),still=reduced.matches;
+      for(let i=0;i<n;i++){
+        const p=targets[i],v=still?.5:(u-i*.34/Math.max(1,n-1))/.66;
+        if(v<0||v>=1)continue;
+        const r=Math.max(34,Math.min(63,(p.size||26)*1.62))*(power?1.12:1);
+        c.save();c.translate(p.x,p.y-4);c.scale(r,r);
+        const alpha=c.globalAlpha;
+        for(let j=0;j<3;j++){
+          const a=still?.5:(v-j*.20)/.60;
+          if(a<0||a>=1)continue;
+          const h=.12-.33*j-.18*a,b=.8+.24*sin(pi*a);
+          c.globalAlpha=alpha*sin(pi*a)*.82;
+          c.beginPath();c.ellipse(0,h,b,b*.38,-.16,0,TAU);
+          fill(c,j===0?'#5720c9':j===1?'#688dff':'#8cffff',null);
+          c.beginPath();c.ellipse(0,h,b,b*.38,-.16,.22,2.46);
+          c.quadraticCurveTo(.12,h+.18,.88*b,h-.04);fill(c,j?'#e1ffff':'#ccadff',null);
+        }
+        c.restore();
+      }
+    }
     function edge(c,color,width){
       c.strokeStyle=color;c.lineWidth=width;c.stroke();
     }
@@ -3237,7 +3305,12 @@ const Landscape=(()=>{
       const squeeze=.3*(1-ease(phase/.25))-.12*sin(pi*clamp(phase/.48))+.3*clamp((phase-.78)/.22)**2;
       c.save();c.translate(x,y);c.lineJoin='round';c.lineCap='round';
       if(!right)c.scale(-1,1);
-      c.rotate((phase-.5)*.51);
+      if(onRedoubt){
+        if(!reduced.matches){
+          c.rotate((phase-.5)*.73-.22*sin(phase*TAU)*Math.exp(-2*phase));
+          c.transform(1,0,-.17*sin(phase*TAU),1,0,0);
+        }
+      }else c.rotate((phase-.5)*.51);
       c.translate(0,17*squeeze);c.scale(1+.63*squeeze,1-squeeze);
       // Силуэт с поднятым хвостиком и округлым брюшком.
       c.beginPath();c.moveTo(-23,-6);c.quadraticCurveTo(-17,0,-7,-3);
@@ -3256,6 +3329,42 @@ const Landscape=(()=>{
       c.beginPath();c.moveTo(-15,2);c.bezierCurveTo(-8,5,-4,-1,2,3);
       c.bezierCurveTo(9,10,-10,17,-15,2);fill(c,'#ffea44','#e58b0a',1.8);
       line(c,-10,5,-5,5,'#fffba5',2);
+      c.restore();
+    }
+    function splash(c,x,y,u){
+      if(reduced.matches||u>=1||u<0)return;
+      c.save();c.translate(x,y+9);c.globalAlpha*=1-u*u;
+      for(let j=0;j<6;j++){
+        const side=j%2?1:-1,h=16+9*(j%3),dx=side*(8+(21+5*j)*u);
+        const dy=14*u*u-4*h*u*(1-u),r=(3+j%3)*(1-.55*u);
+        c.save();c.translate(dx,dy);c.rotate(Math.atan2(28*u-4*h*(1-2*u),side*(21+5*j)));
+        c.beginPath();c.ellipse(0,0,r*(1.12+.55*Math.abs(2*u-1)),r,0,0,TAU);
+        fill(c,'#5fe1ff','#167ca9',1.2);dot(c,r*.27,-r*.31,r*.48,'#ecffff');
+        c.restore();
+      }
+      c.restore();
+    }
+    function tooth(c,u){
+      c.rotate(onRedoubt?(reduced.matches?0:TAU*1.85*u):u*6);
+      c.beginPath();c.moveTo(0,-17);
+      c.bezierCurveTo(22,-30,24,-8,17,5);c.bezierCurveTo(11,28,5,28,4,13);
+      c.bezierCurveTo(1,2,-3,3,-4,13);c.bezierCurveTo(-8,37,-12,18,-16,4);
+      c.bezierCurveTo(-26,-13,-17,-26,0,-17);fill(c,'#f8fffe',ink,3);
+      if(onRedoubt){
+        c.beginPath();c.moveTo(16,-15);c.quadraticCurveTo(14,3,-12,1);
+        c.quadraticCurveTo(11,-1,9,20);c.quadraticCurveTo(21,-3,16,-15);fill(c,'#a4e3ef',null);
+      }
+      line(c,-9,-11,0,-8,'#83dbeb',3);
+      shine(c,11,-16,onRedoubt&&!reduced.matches?9+6*sin(3*pi*u)**4:8,white);
+    }
+    function ricochet(c,x,y,dx,dy,u){
+      const h=Math.min(43,11+Math.hypot(dx,dy)*.16);
+      c.save();c.translate(x,y);c.lineCap='round';
+      for(let j=3;j>0;j--){
+        const v=Math.max(0,u-j*.16),w=Math.max(0,u-(j-1)*.16);
+        line(c,dx*v,dy*v-4*h*v*(1-v),dx*w,dy*w-4*h*w*(1-w),'#acfaff',9-j*2);
+      }
+      c.translate(dx*u,dy*u-4*h*u*(1-u));c.scale(.79,.79);tooth(c,u*.5);
       c.restore();
     }
     function puff(c,x,y,r){
@@ -3280,21 +3389,31 @@ const Landscape=(()=>{
     // Короткое послесвечение проходит по дуге снаряда, в том числе при движении цели.
     function flight(c,s,start,t){
       const id=s.type,col=colors[id],u=clamp(s.age/s.duration),amp=s.redirected?9:guards[id].lob?91:id===4?30:9;
-      const dx=s.target.x-start.x,dy=s.target.y-12-start.y;
+      const toy=onRedoubt&&id===32,dental=onRedoubt&&id===10;
+      const dx=s.target.x-start.x,dy=s.target.y-(toy||dental?18:12)-start.y;
       const x=start.x+dx*u,y=start.y+dy*u-4*amp*u*(1-u);
       c.save();c.lineCap='round';c.lineJoin='round';
+      if(toy){
+        if(!reduced.matches)for(let j=1;j<=4;j++){
+          const v=u-j*.055;if(v<=0)break;
+          const px=start.x+dx*v,py=start.y+dy*v-4*amp*v*(1-v)+j*4;
+          dot(c,px,py,6-j,'#70eaff');dot(c,px-1,py-1,(6-j)*.46,white);
+        }
+        c.translate(x,y);const scale=(s.power?1.34:1)*(.64+.36*ease(u*4));
+        c.scale(scale,scale);rubberDuck(c,0,0,u,dx>=0);c.restore();return;
+      }
       if(id===16){
         c.translate(start.x,start.y);c.rotate(Math.atan2(dy,dx));
         steam(c,Math.hypot(dx,dy),u,s.power);
         c.restore();return;
       }
-      const span=id===30?.5:.39;
+      const span=dental?.22:id===30?.5:.39;
       let ax=x,ay=y;
       for(let j=1;j<=7;j++){
         const f=Math.max(0,u-span*j/7),px=start.x+dx*f,py=start.y+dy*f-4*amp*f*(1-f);
         const q=1-j/8;
         c.globalAlpha=q*.81;
-        line(c,ax,ay,px,py,col,q*(s.power?22:14));
+        line(c,ax,ay,px,py,dental?'#3cc4e8':col,q*(s.power?22:14));
         line(c,ax,ay,px,py,white,q*5);
         if(id===21||id===6||id===4)dot(c,px,py+sin(s.age*20+j*3)*j*2,4*q+1,col);
         ax=px;ay=py;if(f===0)break;
@@ -3312,12 +3431,7 @@ const Landscape=(()=>{
           c.beginPath();c.arc(0,1,14,-.2,pi+.2);c.quadraticCurveTo(0,4*sin(11*u),14,-2);fill(c,'#0eb884',null);
           for(let j=0;j<5;j++)dot(c,8*cos(1.256*j),5+5*sin(1.256*j),3.7,'#ffd344');
           dot(c,-6,3,3,white);dot(c,5,7,1.8,'#92ffff');break;
-        case 10:
-          c.rotate(u*6);c.beginPath();c.moveTo(0,-17);
-          c.bezierCurveTo(22,-30,24,-8,17,5);c.bezierCurveTo(11,28,5,28,4,13);
-          c.bezierCurveTo(1,2,-3,3,-4,13);c.bezierCurveTo(-8,37,-12,18,-16,4);
-          c.bezierCurveTo(-26,-13,-17,-26,0,-17);fill(c,'#f8fffe',ink,3);
-          line(c,-9,-11,0,-8,'#83dbeb',3);shine(c,11,-16,8,white);break;
+        case 10:tooth(c,u);break;
         case 14:tube(c,0,0,TAU*u);break;
         case 32:rubberDuck(c,0,0,u,dx>=0);break;
         case 21:
@@ -3486,12 +3600,16 @@ const Landscape=(()=>{
     // перемотке, поскольку хранят фазу бойца и не зависят от частоты кадров.
     function launch(c,pt,u){
       if(reduced.matches||u.born>0||!Number.isFinite(u.tx)||!Number.isFinite(u.ty))return;
-      const id=u.type,g=guards[id],col=id===34?'#ff3e42':id===32?'#59dfff':colors[id];
+      const id=u.type,g=guards[id],col=id===34?(onRedoubt?'#4edbff':'#ff3e42'):id===32?'#59dfff':colors[id];
       if(g.melee||id===12||id===11)return;
       const w=u.wind,q=u.kick,raising=w>0;
       const k=raising?clamp((w-.22)/.78):clamp((1-q)/.235);
       if(raising?k<=0:k>=1)return;
       const machine=g.group===2,throwing=g.lob,hot=raising?u.charge+1>=u.every:u.swing;
+      if(onRedoubt&&(id===10||id===19||id===32)){
+        if(id===32&&!raising)splash(c,pt.x,pt.y,k);
+        return;
+      }
       if(id===19){
         // Разогрев в объективе. Вспышка остаётся внутри аппарата.
         const light=raising?k:1-k;
@@ -3543,13 +3661,14 @@ const Landscape=(()=>{
     function scanAim(c,u){
       if(!Number.isFinite(u.tx)||!Number.isFinite(u.ty))return;
       const lock=clamp((u.wind-.26)/.74);
+      if(onRedoubt){wash(c,u.tx,u.ty,88,'#7545dd',.35*lock);return}
       scanStack(c,u.tx,u.ty,(u.charge+1>=u.every?87:61)*ease(lock),2.7*lock,lock,.68*lock);
     }
     function charge(c,pt,u,t){
-      const id=u.type,wind=u.wind,col=colors[id],power=u.charge+1>=u.every;
+      const id=u.type,wind=u.wind,col=onRedoubt&&id===34?'#49dcff':colors[id],power=u.charge+1>=u.every;
       if(!wind||wind<.07)return;
       const x=pt.x,y=pt.y;
-      if(guards[id].melee||id===19)return;
+      if(guards[id].melee||id===19||onRedoubt&&(id===10||id===32))return;
 
       c.save();c.globalAlpha=.48+.51*wind;
       if(power||[4,14,15,28,30,34].includes(id)){
@@ -3582,8 +3701,13 @@ const Landscape=(()=>{
     // Рисуем только реально задетые звенья. Время следующей дуги зависит от номера цели.
     const chained=new Set([2,10,20,26,28,32]);
     const duckHop=.09;
+    const toothHop=.055;
     function connect(arena,d,j,from,to){
       if((d.t===10||d.t===32)&&!j)return;
+      if(onRedoubt&&d.t===10){
+        arena.effect('relay',from,colors[10],j*toothHop,{id:10,to,delay:(j-1)*toothHop});
+        return;
+      }
       const delay=d.t===32?(j-1)*duckHop:d.t===26?Math.min(j*.021,.13):j*(d.t===10?.036:.021);
       arena.effect('relay',from,colors[d.t],delay+(d.t===32?duckHop:d.b.power?.32:.245),{
         to,id:d.t,slot:j?undefined:d.b.from,delay,index:j,power:d.b.power,
@@ -3593,6 +3717,11 @@ const Landscape=(()=>{
     function relay(c,p,f){
       if(f.age<f.delay)return;
       const u=(f.age-f.delay)/(f.life-f.delay),q=1-u,d=Math.hypot(f.to.x-p.x,f.to.y-p.y);
+      if(onRedoubt&&f.id===10){
+        c.save();c.globalAlpha=1;
+        ricochet(c,p.x,p.y,f.to.x-p.x,f.to.y-p.y,u);
+        c.restore();return;
+      }
       if(f.id===32){
         const dx=f.to.x-p.x,dy=f.to.y-p.y,h=Math.min(58,22+d*.19);
         c.save();c.globalAlpha=.96;
@@ -3647,9 +3776,22 @@ const Landscape=(()=>{
     // Короткое попадание, затем материал или рисунок инструмента. У каждого героя свой силуэт.
     function emit(arena,d){
       const id=d.t,b=d.b,home=arena.map.tiles[b.from],power=b.power;
+      if(onRedoubt&&id===19){
+        arena.effect('accent',d,colors[id],power?.48:.40,{id,power,ground:true,
+          targets:d.targets.slice(0,7).map(({x,y,size})=>({x,y,size}))});
+        return;
+      }
+      if(onRedoubt&&(id===10||id===32)){
+        const hop=id===10?toothHop:duckHop;
+        for(let i=0;i<Math.min(7,d.targets.length);i++){
+          const v=d.targets[i];
+          arena.effect('accent',{x:v.x,y:v.y-18},colors[id],id===10?.15:.21,{id,power,age:-i*hop});
+        }
+        return;
+      }
       const angle=Math.atan2(d.y-home.y,d.x-home.x);
       const length=id===12&&power?.54:b.extra?.21:power?.51:guards[id].interval<.55?.24:.36;
-      arena.effect('accent',d,id===34?'#ff3b4e':colors[id],length,{
+      arena.effect('accent',d,id===34?(onRedoubt?'#4edbff':'#ff3b4e'):colors[id],length,{
         id,power,angle,hand:b.hand||0,radius:b.radius||0,reverse:b.returning,laser:b.laser,
         ground:id===7||id===19
       });
@@ -3671,6 +3813,15 @@ const Landscape=(()=>{
     }
     function accent(c,p,f,u,t){
       const q=1-u,k=ease(u),id=f.id,col=f.col,power=f.power;
+      if(onRedoubt&&id===19&&f.targets){slices(c,f.targets,u,power);return}
+      if(onRedoubt&&(id===10||id===32)){
+        if(id===32)splash(c,p.x,p.y,u);
+        else {
+          glow(c,p.x,p.y,82*q,'#78e8ff');
+          if(!reduced.matches)shine(c,p.x,p.y,24*q,white);
+        }
+        return;
+      }
       c.save();c.translate(p.x,p.y);
       c.globalAlpha=clamp(q*1.85);
       c.lineJoin='round';c.lineCap='round';
@@ -3969,7 +4120,8 @@ const Landscape=(()=>{
           }
         }
       }else if(id===19){
-        scanStack(c,0,0,r*(.83+.09*pulse),3.7+age*2.44,pulse,.88);
+        if(onRedoubt)wash(c,0,0,r*.91,'#58d3ff',.19+.23*pulse);
+        else scanStack(c,0,0,r*(.83+.09*pulse),3.7+age*2.44,pulse,.88);
       }else if(id===15){
         // Две плоскости МРТ скользят навстречу друг другу.
         c.rotate(-.43);
@@ -4017,7 +4169,7 @@ const Landscape=(()=>{
     // Сначала показываем, ГДЕ сработает продолжение. Окно привязано к боевому шагу.
     function warning(c,q){
       if(q.phase)return;
-      const id=q.type,move=guards[id].finale,col=id===34?'#ff5362':colors[id],v=clamp(1-q.wait/move.delay);
+      const id=q.type,move=guards[id].finale,col=id===34?(onRedoubt?'#4edbff':'#ff5362'):colors[id],v=clamp(1-q.wait/move.delay);
       const r=q.radius;
       c.save();c.translate(q.x,q.y);
       if(id===12||id===7||id===15||id===33||id===21)wash(c,0,0,r,col,.11+.16*v);
@@ -4070,7 +4222,7 @@ const Landscape=(()=>{
     }
     function finale(c,f,u){
       const q=f.move,t=q.type,part=q.phase,shape=guards[t].finale.shape;
-      const col=t===34?'#ff526a':f.col,k=ease(u),a=1-u,D=q.origin,T=q.targets,E=q.points;
+      const col=t===34?(onRedoubt?'#4edbff':'#ff526a'):f.col,k=ease(u),a=1-u,D=q.origin,T=q.targets,E=q.points;
       const ox=q.x,oy=q.y-14,r=q.radius;
       c.save();c.globalAlpha=clamp(a*1.72);c.lineJoin='round';c.lineCap='round';
       function spark(x,y,size=23,angle=0){
@@ -4124,6 +4276,12 @@ const Landscape=(()=>{
         case 'orb':case 'bounce':case 'knock':case 'box':case 'light':{
           const dest=E.length?E:T;
           for(const p of dest){
+            if(onRedoubt&&t===10){
+              const v=clamp(u*1.56);
+              if(v<1)ricochet(c,D.x,D.y-18,p.x-D.x,p.y-D.y,v);
+              else shine(c,p.x,p.y-18,59*a,white);
+              continue;
+            }
             connect(D,p,32+19*(part%2),5);
             if(t===20){pulse(p,64);line(c,p.x-8,p.y-53,p.x+15,p.y-18,col,7);line(c,p.x+4,p.y-9,p.x+28,p.y-24,white,11)}
             else if(t===24) capsule(c,p.x,p.y-33,part+u*6);
@@ -4241,7 +4399,8 @@ const Landscape=(()=>{
           }break;
         case 'ice':
           // Повторный срез отмечает именно попавшие в него цели.
-          for(const p of T.slice(0,7))scanStack(c,p.x,p.y-7,29+18*k,2.4+u*3,a,.93);
+          if(onRedoubt)slices(c,T,u,true);
+          else for(const p of T.slice(0,7))scanStack(c,p.x,p.y-7,29+18*k,2.4+u*3,a,.93);
           break;
         case 'trap':case 'flare':
           for(const p of E){
@@ -4281,14 +4440,398 @@ const Landscape=(()=>{
         case 'snap':
           for(const p of T){
             const dx=p.x-f.home.x,dy=p.y-f.home.y;
+            if(onRedoubt){
+              const v=clamp(u*1.5);
+              if(v<1)rubberDuck(c,f.home.x+dx*v,f.home.y-18+dy*v-190*v*(1-v),v,dx>0);
+              else splash(c,p.x,p.y-18,(u-2/3)*3);
+              continue;
+            }
             rubberDuck(c,f.home.x+dx*k,f.home.y-16+dy*k-190*k*(1-k),k,dx>0);
           }
           break;
       }
-      if(t!==7&&t!==19)T.slice(0,7).forEach(mark);
+      if(t!==7&&t!==19&&!(onRedoubt&&(t===10||t===32)))T.slice(0,7).forEach(mark);
       c.restore();
     }
-    return {flight,emit,accent,connect,chained,duckHop,relay,stance,scopes,charge,scanAim,field,warning,finale,wash,jet,launch};
+    return {redoubt,rotor,forceps,toothHop,flight,emit,accent,connect,chained,duckHop,relay,stance,scopes,charge,scanAim,field,warning,finale,wash,jet,launch};
+  })();
+
+  // Оформление «Зелёного редута». Все временные данные принадлежат арене,
+  // ни одна поза, отметка или частица не попадает в состояние Battle.
+  const Redoubt=(()=>{
+    const grass=[
+      [283,317,21],[307,321,17],[324,315,14],[244,392,25],[326,476,21],[362,494,15],[328,583,28],
+      [278,614,17],[395,628,22],[407,648,19],[562,677,17],[485,713,20],[685,765,15],[876,773,22],
+      [422,82,17],[746,129,19],[761,151,16],[840,140,21],[871,229,14],[883,307,18],[902,392,24],
+      [971,382,18],[983,283,15],[1006,179,15],[1099,88,21],[1497,177,20],[1577,319,17],[1530,421,24],
+      [1496,524,22],[1437,594,23],[1528,614,17],[1301,719,21],[1207,771,17],[1035,763,16]
+    ];
+    // Наклоняем траву вокруг корней. В кисти семь отдельных заострённых листьев.
+    const tufts=[];
+    function tuft(index){
+      if(tufts[index])return tufts[index];
+      const im=layer(96,72),c=im.getContext('2d');c.scale(2,2);c.translate(24,33);
+      c.globalAlpha=.6;glow(c,1,-1,36,'#284219',10);c.globalAlpha=1;
+      for(const i of [-3,2,-1,3,-2,1,0]){
+        const x=i*1.72,y=-16-12*cos(index*5.7+i*2.7)**2,tip=x*3+4*sin(8*i+index);
+        c.beginPath();c.moveTo(x-3,0);c.quadraticCurveTo(x-1,y*.66,tip,y);
+        c.quadraticCurveTo(x+4,y*.61,x+3,0);c.closePath();
+        c.fillStyle=ramp(c,y,1,[[0,i%2?'#d9f162':'#a4d838'],[.47,i%2?'#84b932':'#6aa728'],[1,'#366909']]);c.fill();
+        c.strokeStyle='#496d1a';c.lineWidth=.55;c.stroke();
+        c.beginPath();c.moveTo(x-1,-3);c.quadraticCurveTo(x-1,y*.52,tip,y);
+        c.strokeStyle='#f6ff8e80';c.lineWidth=1.05;c.stroke();
+      }
+      return tufts[index]=im;
+    }
+    const channel=new Path2D('M146 118 Q170 55 320 24 L320 34 Q223 59 213 121 Z');
+    const stone=new Path2D('M-51 -47 H51 L59 -39 V38 L51 46 H-51 L-59 38 V-39Z');
+    const cap=new Path2D('M-57 -38 L-50 -45 H-28 L-35 -39 H-45 L-51 -33 V-26 L-57 -20Z');
+    const plate=new Path2D('M-53 34 L-44 42 H-19 L-13 37 H13 L19 42 H44 L53 34 L47 47 H-47 Z');
+    const mote=new Path2D('M0 0Q-16 -5 -18 -21 Q-1 -17 0 0');
+    // Одинаковая геометрия скоса и перспективы для камня, подсветки и стоек.
+    function atTile(c,p){
+      c.translate(p.x,p.y);c.scale(p.s,p.s);c.transform(1,0,(p.i-4)*.041,1,0,0);
+    }
+    function ramp(c,y1,y2,stops){
+      const g=c.createLinearGradient(0,y1,0,y2);
+      for(const [k,v] of stops)g.addColorStop(k,v);
+      return g;
+    }
+    function bevel(c){
+      c.save();
+      c.lineJoin='round';
+      c.fillStyle=ramp(c,-46,46,[[0,'#a7ffff2c'],[.46,'#29617f49'],[1,'#0e304d92']]);c.fill(stone);
+      c.lineWidth=3.5;c.strokeStyle='#122531a3';c.stroke(stone);
+      c.scale(.934,.92);
+      c.strokeStyle=ramp(c,-46,46,[[0,'#f1ffffc9'],[.52,'#d7fdea5a'],[1,'#0a1f2c99']]);
+      c.lineWidth=1.65;c.stroke(stone);
+      c.restore();
+      c.save();
+      c.fillStyle=ramp(c,45,62,[[0,'#293c44'],[.32,'#172b39'],[1,'#0a1b28ae']]);
+      c.beginPath();c.moveTo(-59,43);c.lineTo(-52,47);c.lineTo(52,47);c.lineTo(59,43);
+      c.lineTo(58,57);c.lineTo(51,60);c.lineTo(-51,60);c.lineTo(-58,57);c.closePath();c.fill();
+      line(c,-49,48,49,48,'#93b7b2ac',2);
+      for(const k of [-1,1]){
+        c.save();c.scale(k,1);
+        for(let i=0;i<2;i++){
+          c.save();if(i)c.scale(1,-1);
+          c.lineWidth=2;c.strokeStyle='#152a3a';c.stroke(cap);
+          c.fillStyle=ramp(c,-45,-23,[[0,'#dfce90'],[.36,'#a28b64'],[1,'#435263']]);c.fill(cap);
+          line(c,-48,-44,-33,-44,'#ffe9b7',1.8);
+          dot(c,-53,-39,2.4,'#42362e');dot(c,-53,-40,1.35,'#ebd69b');
+          c.restore();
+        }
+        line(c,39,51,48,51,'#526773',1.4);c.restore();
+      }
+      c.restore();
+    }
+    // Один прозрачный слой на всю карту. Не дублируем исходную текстуру поля.
+    let relief,canopy;
+    function terrain(map){
+      if(relief)return relief;
+      relief=layer(W,H);
+      const c=relief.getContext('2d');c.lineJoin=c.lineCap='round';
+      const path=new Path2D();for(const p of map.line)path.lineTo(p.x,p.y);
+      // Немного прохладнее в глубине травы и теплее на открытом песке.
+      c.fillStyle=ramp(c,0,H,[[0,'#10345746'],[.4,'#00402317'],[.73,'#003b311f'],[1,'#001d365a']]);c.fillRect(0,0,W,H);
+      for(const [x,y,w,h] of [[152,534,470,740],[1708,534,470,740],[930,807,1370,160],[930,16,1100,142]]){
+        c.globalAlpha=.35;glow(c,x,y,w,'#062537',h);
+      }
+      c.globalAlpha=1;
+      c.lineWidth=99;c.strokeStyle='#4e251831';c.stroke(path);
+      for(let w=91;w>=18;w-=4){
+        c.lineWidth=w;c.strokeStyle=w>46?'#ffdf870d':'#fff4c307';c.stroke(path);
+      }
+      // Отдельные скопления мелких камней и травинок у обочины.
+      for(let j=0;j<390;j++){
+        const d=73+(map.total-110)*((j*.61803399)%1),p=map.at(d);
+        const v=(j%2?1:-1)*(31+14*sin(j*3.13)**2+2*cos(j*20)),r=.7+cos(j*36)**4*2;
+        const x=p.x-v*sin(p.angle),y=p.y+v*cos(p.angle);
+        dot(c,x+1,y+1,r+.45,'#683a235c');dot(c,x,y,r,j%4?'#ffe9aeab':'#b78150');
+      }
+      for(const p of map.tiles){
+        c.save();atTile(c,p);
+        c.globalAlpha=.72;glow(c,8,56,177,'#111a2a',55);
+        c.restore();
+      }
+      for(const p of map.tiles){c.save();atTile(c,p);bevel(c);c.restore()}
+      c.globalAlpha=.72;glow(c,308,220,196,'#150c34',139);
+      c.globalAlpha=.51;glow(c,296,197,124,'#432790',137);
+      c.globalAlpha=.44;glow(c,956,279,122,'#35421b',48);
+      // Мягкие тени кроны. Силуэт состоит из отдельных пучков, а не одного овала.
+      canopy=layer(360,237);const k=canopy.getContext('2d');
+      for(let i=0;i<89;i++){
+        const x=180+128*sin(i*1.76)*cos(i*4.63),y=117+81*cos(i*.88)*sin(i*.15);
+        k.globalAlpha=.2+.1*cos(i);glow(k,x,y,47+29*sin(i*3)**2,'#062b42',31+24*cos(i*4)**2);
+      }
+      return relief;
+    }
+    function pad(c,p,u,hi,focus,t,live){
+      if((hi||focus)&&!u)hoverPad(c,p,null,hi,focus,t);
+      if(!u&&!hi&&!focus)return;
+      const hot=hi||u?.stim>0,charged=u&&u.charge+1>=u.every;
+      const col=hot?'#ffcd45':charged?'#ffb545':'#23eed0';
+      c.save();atTile(c,p);c.lineJoin='round';
+      if(u){
+        if(hi){c.strokeStyle='#ffed85';c.lineWidth=5;c.stroke(stone)}
+        c.fillStyle=ramp(c,-46,47,[[0,'#08132f88'],[.64,'#05203c65'],[1,'#07384529']]);c.fill(stone);
+        const level=live?Math.max(u.wind,u.kick):0;
+        c.globalAlpha=.36+.31*level;glow(c,0,20,131,col,76);
+        c.globalAlpha=1;c.fillStyle='#063245';c.strokeStyle='#112136';c.lineWidth=3;c.stroke(plate);c.fill(plate);
+        for(const s of [-1,1]){
+          c.save();c.scale(s,1);
+          line(c,21,44,43,44,col,3);line(c,43,44,51,36,col,3);
+          line(c,21,43,42,43,'#eaffffdb',1.2);
+          line(c,53,-30,53,-16,col,2.6);
+          c.restore();
+        }
+        c.save();c.translate(0,44);c.rotate(Math.PI/4);
+        c.fillStyle='#172438';c.fillRect(-8,-8,16,16);
+        c.fillStyle=hot||charged?'#f39c26':'#068588';c.fillRect(-6,-6,12,12);
+        c.fillStyle=col;c.fillRect(-4,-4,8,8);c.fillStyle='#ffffed';c.fillRect(-4,-4,4,4);c.restore();
+        c.globalAlpha=.48+.31*level;glow(c,0,45,48,col,24);
+      }
+      if(hi||!u){c.globalAlpha=1;line(c,-46,50,46,50,'#092335',9);line(c,-46,50,46,50,hi?'#ffe26b':'#65ffda',5);line(c,-42,49,42,49,'#fffddf',2)}
+      c.restore();
+    }
+    function stream(c,t){
+      c.save();c.clip(channel);
+      for(let j=0;j<16;j++){
+        const v=(j*.618+t*.44)%1,x=302-135*v,y=27+26*v+48*v*v+(j%4-1.5)*7;
+        c.globalAlpha=.88*sin(Math.PI*v);line(c,x,y,x+12,y-3-v*7,'#ebfffc',1.1+j%3);
+      }
+      c.restore();c.save();
+      c.globalAlpha=.56;glow(c,67,588,122,'#dbffff',47);
+      for(let j=0;j<19;j++){
+        const v=(t*1.3+j*.618)%1,dx=sin(j*3.4)*(22+39*v);
+        c.globalAlpha=.68*(1-v);glow(c,69+dx,587-72*v*(1-v)+v*16,22+26*v,'#e2ffff',13+15*v);
+        if(j%2)dot(c,69+dx*1.15,586-114*v*(1-v),2*(1-v),'#ffffff');
+      }
+      c.restore();
+    }
+    function world(c,a,b,t,s){
+      c.save();c.drawImage(terrain(a.map),0,0);
+      if(reduced.matches)t=0;
+      for(let i=0;i<2;i++){
+        c.save();if(i){c.translate(W,0);c.scale(-1,1)}
+        const h=t+i*1.4;
+        c.globalAlpha=.39;image(c,canopy,290+36*sin(h*.52),483+55*sin(h*.31),440,313);
+        c.globalAlpha=.26;image(c,canopy,497+79*sin(h*.35),78+21*sin(h*.27),559,308);
+        c.globalAlpha=.22;image(c,canopy,523+71*sin(h*.35),741,566,249);
+        c.globalAlpha=1;stream(c,h);c.restore();
+      }
+      // Проплывающая тень облака и тёплый просвет, медленнее травы.
+      const sun=930+763*sin(t*.176-.63);
+      c.globalAlpha=.21;glow(c,sun,268+101*cos(t*.27),1010,'#fff1a7',802);
+      c.globalAlpha=.20;glow(c,1850-sun,350,1126,'#183058',768);
+      for(const [x,y] of [[930,211],[1520,82]]){
+        c.globalAlpha=.54+.15*cos(t*5+x);glow(c,x,y,126,'#ff912a',123);
+        c.globalAlpha=.88;glow(c,x,y-6,32+5*sin(t*9),'#ffed86',43);
+        for(let i=0;i<4;i++){const k=(i*.27+t*.67)%1;c.globalAlpha=sin(Math.PI*k);dot(c,x+sin(t*3+i*8)*14*k,y-15-k*44,1.85*(1-k)+.6,'#fff4a8')}
+      }
+      c.globalAlpha=1;
+      for(let i=0;i<grass.length;i++){
+        const [x,y,h]=grass[i];
+        let push=0;
+        for(const f of s.pulses){
+          const d=Math.hypot(x-f.x,y-f.y);
+          if(d>f.r*1.6)continue;
+          const time=(a.time-f.time-d/830)*2.65;
+          if(time>0&&time<1)push+=Math.sign(x-f.x)*sin(time*6.28)*(1-time)*(1-d/(f.r*1.6))*1.85;
+        }
+        const lean=.26*sin(t*2.7-x*.009)+.115*sin(t*5+i)+push;
+        c.save();c.translate(x,y);c.transform(1,0,-lean,1,0,0);
+        c.drawImage(tuft(i%5),-h,-h*1.375,h*2,h*1.5);c.restore();
+      }
+      c.restore();
+    }
+    // Полёт и освещение используют один и тот же кадр игры. Источники ограничены
+    // по числу, свет складывается только у ближайших объектов, не на всём экране.
+    const ruby='#ff1946',ice='#4ccaff',honey='#ffb336',iris='#9557ff';
+    const hue=id=>id===11?ruby:[2,8,10,13,15,17,20,22,25,33,34,36].includes(id)?ice:[4,19,23,26,27,29].includes(id)?iris:honey;
+    function state(){
+      return {pulses:[],recoil:new WeakMap(),lamps:[],bars:[],load:0};
+    }
+    function strike(s,d,v,i,t){
+      if(!v.size||reduced.matches)return;
+      const t0=d.t,power=d.b.power||d.b.critical;
+      if(!v.dead)s.recoil.set(v,{time:t,axis:v.impact??v.angle??0,force:power?1:.72});
+      if(!i||t0===10||t0===32){
+        const big=t0===7||power;
+        s.pulses.push({time:t,x:v.x,y:v.y,id:t0,big,r:big?Math.max(164,d.b.radius||0):87});
+        if(s.pulses.length>12)s.pulses.shift();
+      }
+    }
+    function ground(c,a,b,s,t,dt){
+      const lamps=s.lamps;
+      lamps.length=s.bars.length=0;
+      const crowd=sat01((b.enemies.length-9)/15+(a.fx.length-60)/165);
+      s.load+= (crowd-s.load)*Math.min(1,dt*6);
+      if(reduced.matches){s.pulses.length=0;return}
+      const light=(x,y,r,id,gain)=>{
+        if(!(Number.isFinite(x+y)&&gain>.03)||lamps.length>=14)return;
+        lamps.push({x,y,r,col:hue(id),gain:gain*(1-s.load*.38)});
+      };
+      c.save();
+      for(let j=s.pulses.length-1;j>=0;j--){
+        const v=s.pulses[j],age=t-v.time;
+        if(age>1.13){s.pulses.splice(j,1);continue}
+        if(age<0)continue;
+        if(age<.32)light(v.x,v.y-7,v.big?162:111,v.id,(1-age/.32)**2*(v.big?1:.76));
+        if(!v.big||age>.67)continue;
+        // Выброшенная ударом листва и тень движутся по одной траектории.
+        for(let i=0;i<5;i++){
+          const u=sat01(age/(.47+.042*i)),dir=i*2.39+v.x,rad=v.r*(.64+.54*u);
+          if(u===1)continue;
+          const x=v.x+rad*cos(dir),y=v.y+rad*.7*sin(dir);
+          const h=4*u*(1-u)*(19+i*7);
+          c.save();c.globalAlpha=.38*sin(Math.PI*u);glow(c,x,y,27,'#392c1f',10);
+          c.globalAlpha=sin(Math.PI*u)*(1-s.load*.55);
+          c.translate(x,y-h);c.rotate(dir+u*5);c.scale(.65,.39+.28*sin(u*8+i));
+          c.fillStyle=i%2?'#93b730':'#6da733';c.fill(mote);line(c,0,0,-13,-15,'#daf685',1.8);c.restore();
+        }
+      }
+      for(const f of a.fx){
+        if(f.age<0)continue;
+        if(f.kind==='fiber'){
+          const pt=a.tips?.[f.slot]||f,q=f.to;
+          beam(c,pt,q,1-f.age/f.life,s.load);
+          light(pt.x,pt.y,128,34,1-f.age/f.life);
+        }
+        if(f.kind==='relay'&&(f.id===32||f.id===10)&&f.age>=f.delay){
+          const k=(f.age-f.delay)/(f.life-f.delay);
+          shadow(c,f.x+(f.to.x-f.x)*k,f.y+(f.to.y-f.y)*k+31,k,f.id===32?53:33);
+        }
+      }
+      for(const shot of b.shots){
+        if(shot.returning)continue;
+        const id=shot.type,k=sat01(shot.age/shot.duration);
+        const pt=shot.redirected?{x:shot.startX,y:shot.startY}:a.launchPoints?.get(shot)||a.tips?.[shot.from]||{x:shot.startX,y:shot.startY};
+        const x=pt.x+(shot.target.x-pt.x)*k,y=pt.y+(shot.target.y-(id===10||id===32?18:12)-pt.y)*k;
+        if(id===34){
+          const {start,end}=a.beamPath(shot);
+          beam(c,start,end,.85,s.load);
+          light(end.x,end.y,124,34,.81);continue;
+        }
+        if(id!==16)shadow(c,x,y+30+32*(1-k),k,id===32?55:33);
+        if(id===32||id===10||shot.power)light(x,y+20,102,id,.48);
+      }
+      for(let i=0;i<b.slots.length;i++){
+        const u=b.slots[i];
+        if(!u||(!u.wind&&!u.kick))continue;
+        const pt=a.tips?.[i],id=u.type;if(!pt)continue;
+        const strength=u.wind||u.kick**3;
+        if(id===11&&u.wind>release){
+          const o=cardiacMotions.get(u)?.redirect;
+          const v=heartPath(pt,{x:u.tx,y:u.ty-18},u.wind,o,a.p[i].s*(1+(u.rank-1)*.018)*(u.charge+1>=u.every?1.19:1));
+          light(v.x,v.y+10,157,id,1);
+          shadow(c,v.x,v.y+34+v.lift,v.k,47);
+        }
+        if(id===11||id===19||id===34||u.swing)light(pt.x,pt.y,126,id,.78*strength);
+      }
+      for(const l of lamps){
+        c.globalAlpha=l.gain*.69;glow(c,l.x,l.y+23,l.r*1.85,l.col,l.r*.99);
+        c.globalAlpha=l.gain*.44;glow(c,l.x,l.y+23,l.r*.75,'#fff0c1',l.r*.35);
+      }
+      c.restore();
+    }
+    function shadow(c,x,y,k,w){
+      c.save();c.globalAlpha=.76-.26*sin(Math.PI*k);glow(c,x+3,y,w,'#201432',w*.44);c.restore();
+    }
+    function beam(c,p,q,life,load){
+      const dx=q.x-p.x,dy=q.y-p.y;
+      c.save();c.translate(p.x,p.y+29);c.rotate(Math.atan2(dy,dx));
+      c.globalAlpha=life*(.64-.3*load);const w=Math.hypot(dx,dy);
+      glow(c,w*.5,0,w*1.47,ice,76);glow(c,w*.5,0,w*1.36,'#bbfaff',28);c.restore();
+    }
+    // Короткий контровой свет на самой фигуре. Кэшируем маски для каждой
+    // позы и цвета, общий лимит на весь рендерер. Без чтения пикселей с экрана.
+    const masks=new Map();
+    function mask(sheet,sx,sy,sw,sh,tag,col,right){
+      const key=tag+col+(right?1:0);
+      if(masks.has(key))return masks.get(key);
+      const n=96,im=layer(n),k=im.getContext('2d');
+      k.drawImage(sheet,sx,sy,sw,sh,0,0,n,n);
+      k.globalCompositeOperation='source-in';
+      if(col){
+        const g=k.createLinearGradient(right?82:14,39,right?15:81,73);
+        g.addColorStop(0,'#fff8dd');g.addColorStop(.23,col);g.addColorStop(.74,col+'1a');g.addColorStop(1,col+'00');k.fillStyle=g;
+      }else k.fillStyle='#101b31';
+      k.fillRect(0,0,n,n);
+      if(masks.size>=144)masks.delete(masks.keys().next().value);
+      masks.set(key,im);return im;
+    }
+    function reflection(c,s,x,y,w,h,sign,sheet,sx,sy,sw,sh,tag,foot){
+      let best=0,light;
+      for(const l of s.lamps){
+        const dx=l.x-x,dy=l.y-y,k=(1-(dx*dx+dy*dy)/(l.r*l.r))*l.gain;
+        if(k>best){light=l;best=k}
+      }
+      if(best<.077)return;
+      const im=mask(sheet,sx,sy,sw,sh,tag,light.col,sign*(light.x-x)>0);
+      c.save();c.globalAlpha*=Math.min(foot?.47:.61,best*(foot?.64:.84));
+      c.drawImage(im,-w/2,foot?-h:-h*.5,w,h);c.restore();
+    }
+    function footfall(c,x,y,r,lift,flip,sheet,sx,sy,n,tag){
+      c.save();c.translate(x,y-2);
+      c.globalAlpha=.47/(1+lift*.015);glow(c,4,0,r*.98,'#011327',r*.26);
+      c.globalAlpha*=.82;c.transform(flip,0,-.34,-.265,7+lift*.25,-2);
+      c.drawImage(mask(sheet,sx,sy,n,n,tag,'',false),-r*.5,-r,r,r);c.restore();
+    }
+    function response(s,e,t){
+      const hit=s.recoil.get(e);
+      if(!hit||reduced.matches)return;
+      const v=e.type,armour=v===2||v===5;
+      const k=(t-hit.time)/(armour?.34:.27);
+      if(k>=1)return;
+      if(k<0)return {s:0,push:0,turn:0,shine:0};
+      const pulse=sin(k*Math.PI*2.44)*(1-k)**2*hit.force;
+      const tilt=(armour?.29:.105)*pulse*(cos(hit.axis)>0?1:-1);
+      return {s:pulse*(armour?.07:v===1?.26:.39),push:pulse*(v===5?6:armour?13:24),turn:tilt,shine:(1-k)**3};
+    }
+    function chips(c,p,axis,z,k,col,count){
+      if(reduced.matches||k>=1)return;
+      c.save();c.translate(p.x,p.y-7);c.lineJoin='round';
+      for(let i=0;i<count;i++){
+        const a=axis+2.42*i+.46,d=z*(.34+(.52+.3*cos(i*24))*(2*k-k*k));
+        const x=cos(a)*d,y=sin(a)*d*.58+z*.27;
+        const h=4*k*(1-k)*z*(.47+.24*sin(i*8))+z*.21*(1-k);
+        c.save();c.globalAlpha=(1-k*k)*.65;glow(c,x,y,z*.36,'#14223d',z*.13);
+        c.globalAlpha=1-k**3;c.translate(x,y-h);c.rotate(a+5*k);
+        const r=z*(.092+.046*sin(i*9)**2);
+        c.scale(r,r);c.beginPath();c.moveTo(-1,-.28);c.lineTo(.18,-1);
+        c.lineTo(.96,-.24);c.lineTo(.28,.92);c.closePath();
+        c.fillStyle=col;c.fill();c.strokeStyle='#142e61';c.lineWidth=.19;c.stroke();
+        c.beginPath();c.moveTo(-1,-.28);c.lineTo(.18,-1);c.lineTo(.96,-.24);c.lineTo(-.25,.1);c.closePath();
+        c.fillStyle='#c9f8ff';c.fill();c.restore();
+      }
+      c.restore();
+    }
+    function swell(c,a,f){
+      const k=f.age/f.puff,r=f.size*(1+.28*k*k);
+      const sp=a.spriteFor(f.germ);
+      c.save();c.translate(f.x,f.y-9-6*k);c.rotate((f.germ.angle||0)*.17);
+      c.globalAlpha=1-.18*k;image(c,sp,0,0,r*(1+.11*sin(k*Math.PI)),r*sp.height/sp.width*(1-.12*sin(k*Math.PI))*Math.min(1.35,a.tall));
+      c.globalAlpha=k*.78;glow(c,0,0,r*1.24,'#fff4c4');c.restore();
+    }
+    // Вес на передней ноге при броске, упор при работе с инструментом,
+    // короткий толчок у лёгких бойцов. Кончик инструмента поворачивается вместе с корпусом.
+    function follow(u,g,travel){
+      const w=u.wind,k=u.kick,age=1-k;
+      if(!w&&!k)return 0;
+      const wind=w?sin(Math.PI*w):0,returning=k?sin(Math.PI*age*2)*k:0;
+      if(g.group===2)return .018*wind+.026*returning;
+      if(g.group===0)return -.064*travel+.056*returning;
+      if(g.melee)return (g.kind==='slam'?.061:.027)*wind-.043*travel+.045*returning;
+      if(g.lob){
+        const snap=w?sat01((w-.54)/.46):k*k;
+        const arc=u.type===32?.124:u.type===10?.084:.096;
+        return .055*wind-arc*snap+.025*returning;
+      }
+      if(g.kind==='probe')return -.081*wind+.067*returning;
+      return .026*wind-.038*returning;
+    }
+    return {follow,state,world,pad,ground,footfall,reflection,response,strike,chips,swell};
   })();
 
   class Arena {
@@ -4346,7 +4889,14 @@ const Landscape=(()=>{
         this.effect('particle',p,col,.19+rand()*.36,{vx:cos(a)*d,vy:sin(a)*d,r:rand()*4+1.6});
       }
     }
+    get inRedoubt(){return this.map.ix===1&&!this.studio}
+    resetTerrain(){
+      this.forest=this.grove=this.inRedoubt?Redoubt.state():null;
+    }
     event(name,d){
+      const on=this.inRedoubt;
+      if(name==='start')this.resetTerrain();
+      if(name==='hit')attacks.redoubt(on);
       const pads=this.map.tiles,heart=this.map.heart;
       if(name==='start')this.fx=this.fx.filter(f=>f.kind!=='rupture'&&f.kind!=='contact'&&f.kind!=='relay'&&f.kind!=='value');
       if(name==='pulse')this.gust=1;
@@ -4405,6 +4955,12 @@ const Landscape=(()=>{
         if(count>=18)this.fx.splice(oldest,1);
         this.effect('rupture',v,col,boss?2.45:heavy?2.16:1.88,
           spill(v,col,heavy,boss,this.scale,guards[d.source]?.color||'#ffcb67'));
+        if(on&&!reduced.matches&&v.size>0&&foes[v.type]){
+          const f=this.fx[this.fx.length-1];
+          f.germ={type:v.type,strain:v.strain,variant:v.variant,angle:v.angle};
+          f.puff=boss?.111:.082;
+          if(this.forest?.load>.58&&!heavy)f.drops.length=Math.min(4,f.drops.length);
+        }
         if(boss&&!reduced.matches)this.shock=.149;
       }
       if(name==='hit'){
@@ -4412,9 +4968,10 @@ const Landscape=(()=>{
           const first=d.boosted[0];
           this.effect('hitWave',{x:first.x,y:first.y-18},['#6cfaff','#ff8d8a','#8efed4'][d.alliance],.21,{size:54,axis:first.impact});
         }
-        const g=guards[d.t],color=d.b.laser?'#ff3b4e':g.color,charge=d.b.power,kind=g.kind;
+        const g=guards[d.t],color=on&&d.t===34?'#61daff':d.b.laser?'#ff3b4e':g.color,charge=d.b.power,kind=g.kind;
         for(let j=0;j<Math.min(7,d.targets.length);j++){
-          const v=d.targets[j],delay=d.t===32?j*attacks.duckHop:0;
+          const v=d.targets[j],delay=d.t===32?j*attacks.duckHop:on&&d.t===10?j*attacks.toothHop:0;
+          if(on)Redoubt.strike(this.forest??=Redoubt.state(),d,v,j,this.time+delay);
           // Урон уже рассчитан движком. Пока утёнок в полёте, оставляем
           // только рисунок лопающегося микроба, без второй игровой цели.
           if(delay&&v.dead){
@@ -4424,9 +4981,9 @@ const Landscape=(()=>{
             }
           }
           // У перенаправленного луча промежуточная точка бывает без самой цели.
-          if(d.t!==7&&d.t!==19&&!v.dead&&foes[v.type]&&v.size>0&&!reduced.matches&&this.fx.length<220){
+          if((d.t!==7&&d.t!==19||on&&v.type===2)&&!v.dead&&foes[v.type]&&v.size>0&&!reduced.matches&&this.fx.length<220){
             this.effect('contact',v,shellColor(v),.19,{
-              tint:color,size:v.size*this.scale*.86,seed:v.id||0,axis:v.impact??v.angle??0,age:-delay
+              tint:color,armour:on&&v.type===2,size:v.size*this.scale*.86,seed:v.id||0,axis:v.impact??v.angle??0,age:-delay
             });
           }
         }
@@ -4472,7 +5029,7 @@ const Landscape=(()=>{
           this.effect('fiber',last,'#ff3344',charge?.17:d.b.laser?.105:.084,{
             slot:d.b.from,to:{x:d.x,y:d.y},power:charge
           });
-          if(charge)this.effect('duplex',d,'#ff3344',.31,{axis:Math.atan2(d.y-last.y,d.x-last.x),radius:d.b.radius});
+          if(charge)this.effect('duplex',d,on?'#279aff':'#ff3344',.31,{cold:on,axis:Math.atan2(d.y-last.y,d.x-last.x),radius:d.b.radius});
         }
         if(d.t===11)this.effect('heartbeat',{x:d.x,y:d.y},'#ff4962',charge?.56:.41,{power:charge});
         attacks.emit(this,d);
@@ -4487,7 +5044,7 @@ const Landscape=(()=>{
           return;
         }
         // Гипс и послойный снимок имеют собственный контакт и затухание.
-        if(d.t===7||d.t===19)return;
+        if(d.t===7||d.t===19||on&&[10,11,32,34].includes(d.t))return;
         if(charge&&d.b.radius&&!d.b.laser&&!d.b.gather&&kind!=='slice'&&d.t!==34)
           this.effect('hitWave',d,color,.31,{size:d.b.radius,axis:Math.atan2(d.y-d.b.startY,d.x-d.b.startX),area:true});
         if((charge||d.b.critical)&&!reduced.matches)this.effect('starburst',d,charge?'#ffbc55':color,.145,{
@@ -4497,7 +5054,7 @@ const Landscape=(()=>{
       }
       if(name==='special'){
         if(!this.studio)this.effect('label',p,'#ffec8c',.84,{text:guards[d.type].skill,skill:true});
-        if(d.type!==7&&d.type!==19)this.spray(p,col,d.type===12?6:10);
+        if(d.type!==7&&d.type!==19&&!(on&&[10,11,32,34].includes(d.type)))this.spray(p,col,d.type===12?6:10);
         if(d.type===6)this.effect('ring',p,col,.71,{size:323});
       }
 
@@ -4517,11 +5074,16 @@ const Landscape=(()=>{
 
     background(c,b,t){
       if(this.studio)c.drawImage(this.field7,0,0);
-      Landscape.world(c,this.map,t,this.gust);
+      if(this.grove)Redoubt.world(c,this,b,t,this.grove);
+      Landscape.world(c,this.map,this.grove&&reduced.matches?0:t,this.gust);
       if(b.ready)arrows(c,this.map,t);
     }
-    pad(c,p,i,u,hi,focus,t){hoverPad(c,p,u,hi,focus,t)}
+    pad(c,p,i,u,hi,focus,t){
+      if(this.grove)Redoubt.pad(c,p,u,hi,focus,t,this.fighting);
+      else hoverPad(c,p,u,hi,focus,t);
+    }
     defender(c,p,u,i,t,column=0,live=false,portraitOnly=false,enemies=null){
+      const grove=!portraitOnly&&this.grove;
       const id=u.type,g=guards[id],blade=id===5,wind=u.wind,k=u.kick,age=1-k;
       const airborne=g.group===0,power=u.swing&&k>0;
       const scope=id===12,fiber=id===34;
@@ -4562,7 +5124,8 @@ const Landscape=(()=>{
       // В колонке раскладываем стопы от заднего края к переднему, оставляя просвет для звёзд.
       const footX=Math.min(W-64,Math.max(64,p.x+(id===26?dir*size*.085:0)+stride*travel-dir*prep*(scope||fixed?0:12))),footY=p.y+(compact?4+column*8:24)+stepY*travel;
       const arc=fixed?0:id===7?68:id===31?28:id===18?37:id===0?18:g.kind==='cup'?47:g.melee?15:g.group===2?2:g.lob?12:7;
-      const y=Math.max(size*tall*(scope?.64:fiber?.76:.91),footY+(fixed?0:scope?dy*.36:dy)-arc*sin(travel*Math.PI));
+      const landing=grove&&!reduced.matches&&id===7&&k?sin(Math.min(1,age*3.1)*Math.PI):0;
+      const y=Math.max(size*tall*(scope?.64:fiber?.76:.91),footY+(fixed?0:scope?dy*.36:dy)-arc*sin(travel*Math.PI)+landing*6);
       // Ноги анестезиолога остаются на плите. Поза и траектория привязаны к одному замаху.
       const pose=id===11?cardiac.pose:fiber?laserFrame(u,t,i):id===26?(wind?(wind<.14?0:wind<.44?1:2):k?(age<.35?2:age<.80?3:0):0):
         scope?attacks.stance(u):blade?(wind?(wind<.28?1:wind<.59?2:3):k?(age<.22?4:age<.47?5:age<.76?6:7):0):
@@ -4597,9 +5160,13 @@ const Landscape=(()=>{
         }
         c.restore();
       }
-      glow(c,footX,footY-7,size*1.08,'#10172a',size*.37);
+      const sprite=outfit?P.outfits.frame(sheet,id,outfit,cel,S,cols):sheet;
+      const sx=outfit?0:(cel%cols)*S,sy=outfit?0:Math.floor(cel/cols)*S,span=outfit?sprite.width:S;
+      const tag=grove?atlasName+'-'+cel+'-'+(outfit||0):'';
+      if(grove&&u.born<=0)Redoubt.footfall(c,footX,footY,size,Math.max(0,footY-y),dentistRight?1:-dir,sprite,sx,sy,span,tag);
+      else glow(c,footX,footY-7,size*1.08,'#10172a',size*.37);
       if(!portraitOnly&&(wind>.05||u.flash>.2)){
-        c.save();c.globalAlpha=.38+.49*Math.max(wind,u.flash);
+        c.save();c.globalAlpha=(.38+.49*Math.max(wind,u.flash))*(grove?.65-.33*grove.load:1);
         glow(c,footX,y-65*tall,scope?118:140,scope?'#26e2b2':id===19?'#9b69ff':power||u.charge+1>=u.every?'#ffb835':g.color);
         c.restore();
       }
@@ -4629,8 +5196,10 @@ const Landscape=(()=>{
       const recoil=wind||g.melee?0:sin(age*2.7*Math.PI)*k*(scope?(power?.086:.056):g.group===2?.073:.109);
       // Лёгкий перенос веса вокруг опоры. Одно преобразование для тела, нити и луча.
       const breath=fiber&&!reduced.matches?(1-wind)*(1-k)*sin(t*2.85+i*1.7):0;
-      const drawTall=tall*(1+.015*breath);
-      const tilt=fiber?(reduced.matches?0:.013*breath-.024*prep+.026*recoil/.109):id===11?(reduced.matches?0:.23*recoil):fixed?0:(g.group===2?.003:.018)*sin(t*3+i)+(scope?.094:g.lob?.15:g.group===2?.034:.105)*prep-.038*travel+recoil;
+      const stretch=grove&&!reduced.matches?(id===32?.05*(wind?sin(wind*Math.PI):-.54*k):id===7?-.13*landing:0):0;
+      const drawTall=tall*(1+.015*breath+stretch);
+      const follow=grove&&!fixed&&!reduced.matches?Redoubt.follow(u,g,travel):0;
+      const tilt=fiber?(reduced.matches?0:.013*breath-.024*prep+.026*recoil/.109+(grove?.028*sin(2.6*Math.PI*age)*k:0)):id===11?(reduced.matches?0:grove?.66*recoil+.041*prep-.052*sin(sat01((wind-.21)/.79)*Math.PI):.23*recoil):fixed?0:(g.group===2?.003:.018)*sin(t*3+i)+(scope?.094:g.lob?.15:g.group===2?.034:.105)*prep-.038*travel+recoil+follow;
       c.scale(-dir,drawTall);c.rotate(tilt);
       if(u.born>0){
         c.translate(0,-33*sin(u.born*Math.PI));
@@ -4638,8 +5207,12 @@ const Landscape=(()=>{
       }
       // Второй ряд уже обращён вправо. Отменяем только отражение рисунка.
       if(dentistRight)c.scale(-1,1);
-      if(outfit)c.drawImage(P.outfits.frame(sheet,id,outfit,cel,S,cols),-size*.5,-size,size,size);
-      else c.drawImage(sheet,(cel%cols)*S,Math.floor(cel/cols)*S,S,S,-size*.5,-size,size,size);
+      c.drawImage(sprite,sx,sy,span,span,-size*.5,-size,size,size);
+      if(grove){
+        Redoubt.reflection(c,grove,footX,y-size*.5,size,size,dentistRight?1:-dir,sprite,sx,sy,span,span,tag,true);
+        if(id===19)attacks.rotor(c,u,t,size,pose);
+        if(id===10)attacks.forceps(c,u,t,size,pose,dentistRight);
+      }
       c.restore();
       if(scope||toolsAt[id]){
         const co=cos(tilt),si=sin(tilt),lift=u.born>0?33*sin(u.born*Math.PI):0;
@@ -4675,15 +5248,15 @@ const Landscape=(()=>{
             const intensity=Math.min(1,.12+.065*pulse+(ready?.16:0)+.42*wind+.67*k*k);
             c.save();
             c.lineCap='round';c.lineWidth=Math.max(.88,size*.0105);
-            c.strokeStyle='#ffcb53';c.beginPath();c.moveTo(start.x,start.y);
+            c.strokeStyle=grove?'#78e6ff':'#ffcb53';c.beginPath();c.moveTo(start.x,start.y);
             c.quadraticCurveTo(bend.x,bend.y,a.x,a.y);c.stroke();
             if(wind&&!reduced.matches){
               const d=1-wind,along=v=>d*d*start[v]+2*d*wind*bend[v]+wind*wind*a[v];
               dot(c,along('x'),along('y'),1.1,'#fff8c7');
             }
             c.restore();
-            glow(c,a.x,a.y,6+intensity*22,'#ff203c');
-            dot(c,a.x,a.y,1.7+intensity*1.6,'#ff1837');
+            glow(c,a.x,a.y,6+intensity*22,grove?'#1188ff':'#ff203c');
+            dot(c,a.x,a.y,1.7+intensity*1.6,grove?'#44deff':'#ff1837');
             dot(c,a.x,a.y,.63+intensity*.89,'#ffefdf');
           }
         }
@@ -4715,7 +5288,7 @@ const Landscape=(()=>{
         }
       }
       if(portraitOnly)return;
-      if(u.flash>.16)for(let j=0;j<3;j++){
+      if(u.flash>.16&&!(grove&&(grove.load>.28||[10,11,19,32,34].includes(id))))for(let j=0;j<3;j++){
         const phase=(t*2+j/3)%1;
         dot(c,p.x+cos(phase*8+j)*58,p.y-phase*156,4*(1-phase),'#ffe460');
       }
@@ -4743,18 +5316,23 @@ const Landscape=(()=>{
       return e.strain!=null?this.strains[e.strain].whole:this.virus[e.type].whole;
     }
     enemy(c,e,t,preview=false){
+      const grove=this.grove,react=grove&&Redoubt.response(grove,e,t);
       const emerge=this.map.ix===7||this.studio?1:Math.min(1,e.s/54);
       const p=this.xy(e),v=e.type,z=e.size*(.62+.38*emerge)*this.scale*(v===5?.85:.86),
         ph=e.s*(v===1?.06:v===5?.037:.057)+e.id*2.35,
         impact=e.impact??e.angle,
-        kick=!reduced.matches&&e.hit?sin((1-e.hit)*Math.PI)*(e.force||.5)*(v===5?5:13):0,
+        kick=react?react.push:!reduced.matches&&e.hit?sin((1-e.hit)*Math.PI)*(e.force||.5)*(v===5?5:13):0,
         x=p.x+kick*cos(impact),y=p.y-8+kick*(sin(impact)-.61)+sin(ph)*(v===4?8:4.7);
       const color=shellColor(e);
       if(!this.studio&&v!==4&&e.stun<=0&&emerge===1)Landscape.tracks(c,this.map,e,t);
       c.save();
       c.globalAlpha=.16+.84*emerge;
       glow(c,x,p.y+z*.31,z*1.25,'#270021',z*.67);
+      if(grove){c.save();c.globalAlpha*=.73;glow(c,x+z*.13,p.y+z*.33,z*.91,'#101728',z*.31);c.restore()}
       c.translate(x,y);
+      if(react){
+        c.rotate(impact);c.scale(1-react.s,1+react.s*.68);c.rotate(react.turn-impact);
+      }
       const rot=this.vertical?Math.PI/2+e.angle:e.angle;
       if((!this.vertical&&v===1)||v===4){
         c.save();c.rotate(rot*(v===4?.36:1));
@@ -4802,7 +5380,8 @@ const Landscape=(()=>{
       c.scale(1,Math.min(1.35,this.tall));
       const sp=this.spriteFor(e);
       image(c,sp,0,0,z);
-      if(e.hit>0){c.globalCompositeOperation='lighter';c.globalAlpha=e.hit*.34;glow(c,0,0,z,'#fff6bb');}
+      if(grove&&grove.lamps.length)Redoubt.reflection(c,grove,x,y,z,z*sp.height/sp.width,1,sp,0,0,sp.width,sp.height,'foe'+v+'-'+e.strain+'-'+e.variant,false);
+      if(react?react.shine>0:e.hit>0){c.globalCompositeOperation='lighter';c.globalAlpha=react?react.shine*.52:e.hit*.34;glow(c,0,0,z,'#fff6bb');}
       c.restore();
       if(preview||emerge<.68)return;
       if(e.slow>0||e.stun>0){
@@ -4852,6 +5431,10 @@ const Landscape=(()=>{
         for(let j=0;j<4;j++)dot(c,x+cos(t*3+j)*z*.41,y-(t*40+j*11)%34,2+j*.45,'#bcff1a');
       }
       const w=z*.74,Y=y-(v===1?.35:.5)*z*Math.min(1.35,this.tall)-7;
+      if(grove){grove.bars.push({e,x,w,Y});return}
+      this.healthBar(c,e,x,Y,w);
+    }
+    healthBar(c,e,x,Y,w){
       c.fillStyle='#06132b';c.beginPath();c.roundRect(x-w*.5-2,Y-2,w+4,10,5);c.fill();
       if(e.trail>e.hp/e.max){
         c.fillStyle='#ffac6e';c.beginPath();c.roundRect(x-w*.5,Y,w*e.trail,6,3);c.fill();
@@ -4940,6 +5523,20 @@ const Landscape=(()=>{
     fiberBeam(c,p,q,life,power,flying){
       c.save();c.lineCap='round';
       const w=(power?7:4)*life;
+      if(this.grove){
+        const dx=q.x-p.x,dy=q.y-p.y,l=Math.hypot(dx,dy);
+        c.translate(p.x,p.y);c.rotate(Math.atan2(dy,dx));
+        c.globalAlpha*=1-this.grove.load*.28;
+        glow(c,l*.5,0,l*1.3,'#128dff',29*life);
+        line(c,0,0,l,0,'#0764dd',w*2.35);
+        line(c,0,0,l,0,'#5deaff',w*1.67);line(c,0,0,l,0,'#f5ffff',w*.74);
+        glow(c,0,0,39*life,'#59eeff');glow(c,l,0,(power?95:69)*life,'#1799ff');
+        dot(c,l,0,5*life,'#fff');
+        if(!reduced.matches&&!flying)for(let i=-1;i<=1;i+=2){
+          attacks.jet(c,l,0,i*(.54+.34*life),life*(power?44:23),5*life,i*6,'#a4ffff');
+        }
+        c.restore();return;
+      }
       line(c,p.x,p.y,q.x,q.y,'#ff12253d',w*4);
       line(c,p.x,p.y,q.x,q.y,'#ff2239',w*1.9);
       line(c,p.x,p.y,q.x,q.y,'#fff2e1',w*.72);
@@ -4955,17 +5552,21 @@ const Landscape=(()=>{
       }
       c.restore();
     }
+    beamPath(s){
+      // При смене цели поворачиваем луч вокруг руки, сохраняя уже пройденную длину.
+      const start=this.tips?.[s.from]||{x:s.startX,y:s.startY};
+      const dx=s.target.x-start.x,dy=s.target.y-18-start.y;
+      const part=s.redirected?Math.min(1,Math.hypot(s.startX-start.x,s.startY-start.y)/Math.max(1,Math.hypot(dx,dy))):0;
+      const reach=part+(1-part)*sat01(s.age/s.duration);
+      return {start,end:{x:start.x+dx*reach,y:start.y+dy*reach}};
+    }
     effects(c,b,t){
       for(const s of b.shots){
         if(s.returning)continue;
-        const g=guards[s.type],f=s.age/s.duration;
+        const g=guards[s.type];
         if(g.kind==='duplex'){
-          // При смене цели поворачиваем луч целиком, сохраняя уже пройденную длину.
-          const start=this.tips[s.from]||{x:s.startX,y:s.startY};
-          const dx=s.target.x-start.x,dy=s.target.y-18-start.y;
-          const part=s.redirected?Math.min(1,Math.hypot(s.startX-start.x,s.startY-start.y)/Math.max(1,Math.hypot(dx,dy))):0;
-          const reach=part+(1-part)*f;
-          this.fiberBeam(c,this.xy(start),this.xy({x:start.x+dx*reach,y:start.y+dy*reach}),.86,false,true);
+          const {start,end}=this.beamPath(s);
+          this.fiberBeam(c,this.xy(start),this.xy(end),.86,false,true);
           continue;
         }
         const launches=this.launchPoints??=new WeakMap();
@@ -4981,6 +5582,7 @@ const Landscape=(()=>{
         // slot привязывает источник к бойцу. hand выбирает руку и никогда не задаёт точку попадания.
         const origin=f.slot==null?f:this.tips[f.slot]||f;
         const life=1-f.age/f.life,frac=1-life,p=this.xy(origin);
+        if(this.grove&&this.grove.load>.44&&(f.kind==='particle'||f.kind==='starburst'||f.kind==='hitWave'&&!f.area))continue;
         c.globalAlpha=life;
         if(f.kind==='resonance'){
           const radius=18+63*Math.sqrt(frac);
@@ -4993,8 +5595,19 @@ const Landscape=(()=>{
           }
           continue;
         }
-        if(f.kind==='rupture'){rupture(c,p,f);continue;}
-        if(f.kind==='contact'){contact(c,p,f,frac);continue;}
+        if(f.kind==='rupture'){
+          if(f.age<f.puff)Redoubt.swell(c,this,f);
+          else{
+            rupture(c,p,f);
+            if(f.germ?.type===2)Redoubt.chips(c,p,f.axis,f.size,(f.age-f.puff)/.41,f.col,6);
+          }
+          continue;
+        }
+        if(f.kind==='contact'){
+          if(f.armour)Redoubt.chips(c,p,f.axis,f.size,frac,f.col,3);
+          else if(!this.grove||this.grove.load<.67||frac<.43)contact(c,p,f,frac);
+          continue;
+        }
         if(f.kind==='pass'){transferLight(c,f,frac);continue;}
         if(f.kind==='finale'){attacks.finale(c,f,frac);continue;}
         if(f.kind==='follow'){followUp(c,p,f,frac);continue;}
@@ -5204,12 +5817,22 @@ const Landscape=(()=>{
           else c.drawImage(this.avatars,f.type%6*294,Math.floor(f.type/6)*294,294,294,x,y,size,size);
         }
       }
+      if(this.grove){
+        c.globalAlpha=1;
+        for(const row of this.grove.bars)this.healthBar(c,row.e,row.x,row.Y,row.w);
+      }
       for(const f of numbers)this.damageText(c,f,labels);
       c.globalAlpha=1;
       if(this.hit>0){c.globalAlpha=this.hit*.36;c.strokeStyle='#ff253b';c.lineWidth=55;c.strokeRect(0,0,this.w,this.h);c.globalAlpha=1;}
     }
     draw(b,selection,dt){
       const c=this.c;
+      if(this.lastField&&(this.lastField!==b.map||this.lastTeam!==b.slots||this.time<this.lastDraw)){
+        this.resetTerrain();
+      }
+      this.lastField=b.map;this.lastTeam=b.slots;this.lastDraw=this.time;
+      this.grove=this.inRedoubt?(this.forest??=Redoubt.state()):null;
+      attacks.redoubt(!!this.grove);
       this.clock=b.clock;this.time+=dt;this.gust=Math.max(0,this.gust-dt*1.52);for(const u of b.slots)if(u)u.born=Math.max(0,u.born-dt*3.1);this.hit=Math.max(0,this.hit-dt*2.7);
       for(const f of this.fx)f.age+=dt;
       if(this.fx.length)this.fx=this.fx.filter(f=>f.age<f.life);
@@ -5227,6 +5850,7 @@ const Landscape=(()=>{
         }
       }
       this.background(c,b,t);
+      if(this.grove)Redoubt.ground(c,this,b,this.grove,t,dt);
       for(const f of this.fx){
         if(f.kind==='rupture'&&f.age>=0)residue(c,this.xy(f),f);
         if(f.kind==='crack')fracture(c,this.xy(f),f,f.age/f.life,true);
@@ -8476,6 +9100,7 @@ function linkMap(){
     const m=P.chapters.stages[tourIndex],cv=$('mapFilm');
     const a=Object.assign(Object.create(Arena.prototype),arena,{map:m,core:m.heart,p:m.tiles,
       time:0,hit:0,fx:[],gust:0,scale:.9,tall:1,vertical:false,c:cv.getContext('2d',{alpha:false})});
+    a.resetTerrain();
     const c=a.c,field=a['field'+m.ix];c.lineCap='round';c.lineJoin='round';
     const spacing=m.total/Math.round(m.total/150);
     showcase=dt=>{
